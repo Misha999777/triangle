@@ -6,7 +6,7 @@ Self-balancing reaction wheel robot project, powered by the **Raspberry Pi Pico 
 
 ## Documentation
 
-All documentation is available at [Triangle Project Documentation](https://misha999777.github.io/triangle/)
+All documentation is available at [Triangle Project Documentation](https://triangle.misha999777.com/)
 
 ## License
 See the [LICENSE](LICENSE) file.

@@ -1,2 +1,5 @@
 /build/
-/site/
+
+/docs/.wrangler/
+/docs/node_modules/
+/docs/dist/

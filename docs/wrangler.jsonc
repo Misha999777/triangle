@@ -1,0 +1,12 @@
+{
+  "name": "triangle",
+  "compatibility_date": "2026-12-13",
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "404-page"
+  },
+  "routes": [
+    { "pattern": "triangle.misha999777.com", "custom_domain": true }
+  ],
+  "workers_dev": false
+}

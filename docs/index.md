@@ -13,4 +13,4 @@ Self-balancing reaction wheel robot project, powered by the **Raspberry Pi Pico 
 -   **Bluetooth LE Tuning**: Modify gains (`k1`, `k2`, `k3`) and target angle wirelessly using a BLE-enabled device.
 
 ## About the Project
-This site contains documentation on how to build, program, and tune the Triangle self-balancing robot. See the tabs above for detailed information on Hardware, Software Architecture, and Build Guides.
+This site contains documentation on how to build, program, and tune the Triangle self-balancing robot. See the sidebar for detailed information on Hardware, Software Architecture, and Build Guides.
