@@ -11,9 +11,11 @@ export default function useAction() {
     setMessage(null)
     try {
       await action()
-      if (success) setMessage({ intent: 'success', text: success })
+      if (success) {
+        setMessage({ severity: 'success', text: success })
+      }
     } catch (e) {
-      setMessage({ intent: 'error', text: errorMessage(e) })
+      setMessage({ severity: 'error', text: errorMessage(e) })
     } finally {
       setBusy(false)
     }

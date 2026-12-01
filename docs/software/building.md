@@ -29,20 +29,19 @@ Ensure `PICO_TOOLCHAIN_PATH` is set to your ARM toolchain directory.
     git clone https://github.com/Misha999777/triangle.git
     cd triangle
     ```
-2.  Create a build directory and run CMake:
+2.  Configure and build with the `release` preset (`debug` is also available):
     ```bash
-    mkdir build
-    cd build
-    cmake ..
-    ninja
+    cmake --preset release
+    cmake --build --preset release
     ```
+    Output goes to `build/<preset>/`.
 
 ## Flashing the Pico 2 W
 
 1.  Hold the `BOOTSEL` button on the Pico 2 W.
 2.  Plug it into your computer via USB.
 3.  The Pico will mount as a mass storage device named `RPI-RP2`.
-4.  Copy the generated `triangle.uf2` file from the `build/` directory to the `RPI-RP2` drive.
+4.  Copy the generated `triangle.uf2` file from the `build/release/` directory to the `RPI-RP2` drive.
 5.  The Pico will automatically reboot and start running the firmware.
 
 ## Debugging
@@ -56,7 +55,7 @@ openocd -f interface/cmsis-dap.cfg -f target/rp2350.cfg
 
 Then, connect with GDB in another terminal:
 ```bash
-arm-none-eabi-gdb build/triangle.elf
+arm-none-eabi-gdb build/debug/triangle.elf
 (gdb) target remote localhost:3333
 (gdb) load
 (gdb) monitor reset init

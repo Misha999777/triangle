@@ -1,25 +1,22 @@
-import { FluentProvider } from '@fluentui/react-components'
-
-import useSystemTheme from './hooks/useSystemTheme'
-import useLinkState from './hooks/useLinkState'
+import { CssBaseline, Stack, ThemeProvider, createTheme } from '@mui/material'
 
 import ConnectionBar from './components/ConnectionBar'
 import TelemetryPanel from './components/TelemetryPanel'
 import ParametersPanel from './components/ParametersPanel'
 
-import styles from './styles/App.module.css'
+const theme = createTheme({ colorSchemes: { dark: true } })
 
 export default function App() {
-  const { theme, isDark } = useSystemTheme()
-  const linkState = useLinkState()
-
   return (
-    <FluentProvider theme={theme} className={styles.root}>
-      <ConnectionBar linkState={linkState} />
-      <main className={styles.content}>
-        <TelemetryPanel theme={theme} isDark={isDark} linkState={linkState} />
-        <ParametersPanel linkState={linkState} />
-      </main>
-    </FluentProvider>
+    <ThemeProvider theme={theme}>
+      <CssBaseline />
+      <Stack spacing={1.5} sx={{ p: 1.5, height: { md: '100vh' } }}>
+        <ConnectionBar />
+        <Stack spacing={1.5} direction={{ xs: 'column', md: 'row' }} sx={{ flex: 1 }}>
+          <TelemetryPanel />
+          <ParametersPanel />
+        </Stack>
+      </Stack>
+    </ThemeProvider>
   )
 }
