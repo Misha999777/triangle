@@ -1,25 +1,35 @@
-import { FluentProvider } from '@fluentui/react-components'
+import { Alert, Container, Link, Stack } from '@mui/material'
 
-import useSystemTheme from './hooks/useSystemTheme'
-import useLinkState from './hooks/useLinkState'
-
+import { isSupported } from './services/robot'
+import useAction from './hooks/useAction'
 import ConnectionBar from './components/ConnectionBar'
 import TelemetryPanel from './components/TelemetryPanel'
 import ParametersPanel from './components/ParametersPanel'
 
-import styles from './styles/App.module.css'
-
 export default function App() {
-  const { theme, isDark } = useSystemTheme()
-  const linkState = useLinkState()
+  const connection = useAction()
+  const supported = isSupported()
 
   return (
-    <FluentProvider theme={theme} className={styles.root}>
-      <ConnectionBar linkState={linkState} />
-      <main className={styles.content}>
-        <TelemetryPanel theme={theme} isDark={isDark} linkState={linkState} />
-        <ParametersPanel linkState={linkState} />
-      </main>
-    </FluentProvider>
+    <Stack sx={{ height: { md: '100vh' } }}>
+      <ConnectionBar action={connection} />
+      <Container maxWidth="xl" component={Stack} spacing={3} sx={{ flex: 1, py: 3 }}>
+        {!supported && (
+          <Alert severity="warning">
+            This browser doesn't support Web Bluetooth.
+            See{' '}
+            <Link href="../software/web-app/#requirements" target="_blank" rel="noopener">
+              requirements
+            </Link>
+            .
+          </Alert>
+        )}
+        {connection.message && <Alert severity={connection.message.severity}>{connection.message.text}</Alert>}
+        <Stack spacing={3} direction={{ xs: 'column', md: 'row' }} sx={{ flex: 1 }}>
+          <TelemetryPanel />
+          <ParametersPanel />
+        </Stack>
+      </Container>
+    </Stack>
   )
 }

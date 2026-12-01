@@ -1,30 +1,23 @@
-import { useEffect, useReducer, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { Badge, Text, ToggleButton } from '@fluentui/react-components'
-import uPlot from 'uplot'
+import { Box, Card, CardContent, CardHeader, Chip, Stack, ToggleButton, Typography } from '@mui/material'
 
-import { onSamples, onStats } from '../services/robot'
+import { onSamples, onState, onStats } from '../services/robot'
+import useBalancing from '../hooks/useBalancing'
+import TelemetryChart from './TelemetryChart'
 
-import styles from '../styles/TelemetryPanel.module.css'
-
-const WINDOW_SECONDS = 30
+const WINDOW_SECONDS = 60
 const READOUT_INTERVAL_MS = 100
-const Y_AXIS_WIDTH = 56
-const DEFAULT_SELECTION = ['angle', 'targetAngle']
 
-// Categorical palette slots validated for colour-blind separation on the light and dark surfaces.
-const COLORS = {
-  light: ['#2a78d6', '#eb6834', '#1baf7a'],
-  dark: ['#3987e5', '#d95926', '#199e70'],
-}
+const COLORS = ['#2a78d6', '#eb6834', '#1baf7a']
 
 const SIGNALS = [
-  { key: 'angle', label: 'Angle', unit: '°', digits: 2, chart: 'angle', slot: 1 },
-  { key: 'targetAngle', label: 'Target', unit: '°', digits: 2, chart: 'angle', slot: 2, dashed: true },
-  { key: 'error', label: 'Error', unit: '°', digits: 2, chart: 'angle', slot: 3 },
-  { key: 'angularVelocity', label: 'Gyro', unit: '°/s', digits: 1, chart: 'velocity', slot: 1 },
-  { key: 'wheelVelocity', label: 'Wheel', unit: '°/s', digits: 0, chart: 'velocity', slot: 2 },
-  { key: 'torque', label: 'Torque', unit: ' V', digits: 2, chart: 'torque', slot: 1 },
+  { key: 'angle', label: 'Angle', unit: '°', digits: 2, chart: 'angle', slot: 0 },
+  { key: 'targetAngle', label: 'Target', unit: '°', digits: 2, chart: 'angle', slot: 1, dashed: true },
+  { key: 'error', label: 'Error', unit: '°', digits: 2, chart: 'angle', slot: 2 },
+  { key: 'angularVelocity', label: 'Gyro', unit: '°/s', digits: 1, chart: 'velocity', slot: 0 },
+  { key: 'wheelVelocity', label: 'Wheel', unit: '°/s', digits: 0, chart: 'velocity', slot: 1 },
+  { key: 'torque', label: 'Torque', unit: ' V', digits: 2, chart: 'torque', slot: 0 },
 ]
 
 const CHARTS = [
@@ -33,174 +26,123 @@ const CHARTS = [
   { id: 'torque', title: 'Torque (V)' },
 ]
 
-const emptyData = () => Object.fromEntries(['time', 'balancing', ...SIGNALS.map(s => s.key)].map(key => [key, []]))
+const latestOf = data => Object.fromEntries(Object.entries(data).map(([key, values]) => [key, values.at(-1)]))
+const emptyData = () => Object.fromEntries(['time', ...SIGNALS.map(s => s.key)].map(key => [key, []]))
 
 function append(data, samples) {
   for (const sample of samples) {
     const values = { ...sample, error: sample.angle - sample.targetAngle, wheelVelocity: sample.wheelVelocity * 180 / Math.PI }
-    for (const key of Object.keys(data)) data[key].push(values[key])
+    for (const key of Object.keys(data)) {
+      data[key].push(values[key])
+    }
   }
 
   const firstKept = data.time.findIndex(t => t >= data.time.at(-1) - WINDOW_SECONDS)
   if (firstKept > 0) {
-    for (const values of Object.values(data)) values.splice(0, firstKept)
+    for (const values of Object.values(data)) {
+      values.splice(0, firstKept)
+    }
   }
 }
 
-export default function TelemetryPanel({ theme, isDark, linkState }) {
-  const elementsRef = useRef({})
-  const plotsRef = useRef([])
+export default function TelemetryPanel() {
+  const balancing = useBalancing()
   const dataRef = useRef(emptyData())
-  const frameRef = useRef(0)
-  const readoutTimeRef = useRef(0)
-  const [, refresh] = useReducer(n => n + 1, 0)
+  const [latest, setLatest] = useState({})
   const [stats, setStats] = useState(null)
-  const [selection, setSelection] = useState(DEFAULT_SELECTION)
+  const [selection, setSelection] = useState(['angle', 'targetAngle'])
 
-  const colors = isDark ? COLORS.dark : COLORS.light
-  const charts = CHARTS
+  const charts = useMemo(() => CHARTS
     .map(chart => ({ ...chart, series: SIGNALS.filter(s => s.chart === chart.id && selection.includes(s.key)) }))
-    .filter(chart => chart.series.length > 0)
-
-  useEffect(() => onStats(setStats), [])
+    .filter(chart => chart.series.length > 0), [selection])
 
   useEffect(() => {
-    const font = `12px ${theme.fontFamilyBase}`
-    const axis = {
-      stroke: theme.colorNeutralForeground2,
-      font,
-      labelFont: font,
-      grid: { stroke: theme.colorNeutralStroke2, width: 1 },
-      ticks: { stroke: theme.colorNeutralStroke2, width: 1 },
-    }
-
-    const plots = charts.map(({ id, series }, i) => {
-      const element = elementsRef.current[id]
-      const size = () => ({ width: element.clientWidth, height: element.clientHeight })
-      const toData = data => [data.time, ...series.map(s => data[s.key])]
-      const plot = new uPlot({
-        ...size(),
-        scales: { x: { time: false } },
-        axes: [
-          i === charts.length - 1
-            ? { ...axis, label: 'Time (s)' }
-            : { ...axis, size: 8, values: (_, splits) => splits.map(() => '') },
-          { ...axis, size: Y_AXIS_WIDTH },
-        ],
-        series: [
-          {},
-          ...series.map(signal => ({
-            label: signal.label,
-            stroke: colors[signal.slot - 1],
-            width: 2,
-            dash: signal.dashed ? [6, 4] : undefined,
-            points: { show: false },
-          })),
-        ],
-        legend: { show: false },
-        cursor: { y: false, drag: { x: false, y: false }, sync: { key: 'telemetry' } },
-      }, toData(dataRef.current), element)
-      const observer = new ResizeObserver(() => plot.setSize(size()))
-      observer.observe(element)
-      return { plot, observer, toData }
-    })
-    plotsRef.current = plots
-
-    return () => {
-      for (const { plot, observer } of plots) {
-        observer.disconnect()
-        plot.destroy()
+    onState(state => {
+      if (state === 'connecting') {
+        dataRef.current = emptyData()
+        setLatest({})
       }
-      plotsRef.current = []
-    }
-  }, [theme, selection])
-
-  useEffect(() => {
-    if (linkState === 'connecting') {
-      dataRef.current = emptyData()
-      for (const { plot, toData } of plotsRef.current) plot.setData(toData(dataRef.current))
-      refresh()
-    }
-  }, [linkState])
-
-  useEffect(() => {
-    const unsubscribe = onSamples(samples => {
-      append(dataRef.current, samples)
-      if (frameRef.current) return
-
-      frameRef.current = requestAnimationFrame(() => {
-        frameRef.current = 0
-        for (const { plot, toData } of plotsRef.current) plot.setData(toData(dataRef.current))
-        const now = performance.now()
-        if (now - readoutTimeRef.current >= READOUT_INTERVAL_MS) {
-          readoutTimeRef.current = now
-          refresh()
-        }
-      })
     })
+    onStats(setStats)
+  }, [])
+
+  useEffect(() => {
+    const unsubscribe = onSamples(samples => append(dataRef.current, samples))
+    const timer = setInterval(() => setLatest(latestOf(dataRef.current)), READOUT_INTERVAL_MS)
 
     return () => {
       unsubscribe()
-      cancelAnimationFrame(frameRef.current)
-      frameRef.current = 0
+      clearInterval(timer)
     }
   }, [])
 
   const toggle = key => setSelection(current =>
     current.includes(key) ? current.filter(k => k !== key) : [...current, key])
 
-  const data = dataRef.current
-  const placeholder = linkState === 'disconnected'
-    ? 'Connect to the robot to see live data'
-    : data.time.length === 0 ? 'Waiting for data…'
-    : charts.length === 0 ? 'Select a value above to plot it' : null
-
   return (
-    <section className={styles.panel}>
-      <div className={styles.status}>
-        {data.balancing.at(-1) && <Badge appearance="filled" color="success">Balancing</Badge>}
-        {stats && <Text size={200} className={styles.rate}>{stats.rate} Hz · {stats.dropped} dropped</Text>}
-      </div>
-
-      <div className={styles.readouts}>
-        {SIGNALS.map(signal => {
-          const plotted = selection.includes(signal.key)
-          const value = data[signal.key].at(-1)
-          return (
-            <ToggleButton
-              key={signal.key}
-              appearance="subtle"
-              checked={plotted}
-              className={`${styles.readout} ${plotted ? styles.plotted : ''}`}
-              title={plotted ? 'Hide from the chart' : 'Show on the chart'}
-              onClick={() => toggle(signal.key)}
-            >
-              <span className={styles.readoutContent}>
-                <Text size={200} className={styles.label}>
-                  <span
-                    className={`${styles.key} ${signal.dashed ? styles.dashed : ''}`}
-                    style={{ '--key-color': colors[signal.slot - 1] }}
+    <Stack component={Card} sx={{ flex: 1 }}>
+      <CardHeader
+        title="Telemetry"
+        action={(
+          <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', height: 24 }}>
+            {stats && (
+              <Typography variant="caption" color="textSecondary">
+                {stats.rate} Hz · {stats.dropped} dropped
+              </Typography>
+            )}
+            {balancing && <Chip size="small" color="success" label="Balancing" />}
+          </Stack>
+        )}
+      />
+      <CardContent component={Stack} spacing={1.5} sx={{ flex: 1 }}>
+        <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(110px, 1fr))', gap: 0.5 }}>
+          {SIGNALS.map(signal => {
+            const plotted = selection.includes(signal.key)
+            const value = latest[signal.key]
+            return (
+              <ToggleButton
+                key={signal.key}
+                value={signal.key}
+                selected={plotted}
+                onChange={() => toggle(signal.key)}
+                title={plotted ? 'Hide from the chart' : 'Show on the chart'}
+                sx={{ flexDirection: 'column', alignItems: 'flex-start' }}
+              >
+                <Typography
+                  variant="caption"
+                  color="textSecondary"
+                  sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}
+                >
+                  <Box
+                    sx={{
+                      width: '1em',
+                      borderTop: `2px ${signal.dashed ? 'dashed' : 'solid'}`,
+                      borderColor: plotted ? COLORS[signal.slot] : 'text.disabled',
+                    }}
                   />
                   {signal.label}
-                </Text>
-                <Text size={500} weight="semibold" className={styles.value}>
+                </Typography>
+                <Typography variant="h6" color="textPrimary">
                   {value == null ? '—' : `${value.toFixed(signal.digits)}${signal.unit}`}
-                </Text>
-              </span>
-            </ToggleButton>
-          )
-        })}
-      </div>
+                </Typography>
+              </ToggleButton>
+            )
+          })}
+        </Box>
 
-      <div className={styles.charts} style={{ '--chart-count': Math.max(charts.length, 1) }}>
-        {charts.map(chart => (
-          <div key={chart.id} className={styles.chartBlock}>
-            <Text size={200} className={styles.chartTitle}>{chart.title}</Text>
-            <div ref={element => { elementsRef.current[chart.id] = element }} className={styles.plot} />
-          </div>
-        ))}
-        {placeholder && <div className={styles.placeholder}><Text>{placeholder}</Text></div>}
-      </div>
-    </section>
+        <Stack spacing={1} sx={{ flex: 1 }}>
+          {charts.map((chart, i) => (
+            <TelemetryChart
+              key={chart.id}
+              title={chart.title}
+              series={chart.series}
+              colors={COLORS}
+              showTime={i === charts.length - 1}
+              dataRef={dataRef}
+            />
+          ))}
+        </Stack>
+      </CardContent>
+    </Stack>
   )
 }
