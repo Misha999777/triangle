@@ -9,7 +9,7 @@ flowchart TD
     Battery["1S Li-Ion"]
     Charger["Charge & Protection"]
     DCDC["DC-DC Boost"]
-    Pico["RP2350 (Pico 2 W)"]
+    Pico["RP2350 (Pico 2)"]
     IMU["MPU6050 IMU"]
     DRV["DRV8313 Driver"]
     Motor["BLDC Motor"]
@@ -35,15 +35,15 @@ flowchart TD
 
 ## Pinout Mapping
 
-| Component   | Pin Function | GPIO Pin  |
-| :---        | :---         | :---      |
-| **MPU6050** | SDA          | `GPIO 26` |
-|             | SCL          | `GPIO 27` |
-| **AS5048A** | SCK          | `GPIO 2`  |
-|             | MOSI         | `GPIO 3`  |
-|             | MISO         | `GPIO 4`  |
-|             | CS           | `GPIO 5`  |
-| **DRV8313** | PWM A        | `GPIO 10` |
-|             | PWM B        | `GPIO 11` |
-|             | PWM C        | `GPIO 12` |
-|             | EN           | `GPIO 13` |
+| Component   | Pin Function  | GPIO Pin  |
+| :---        | :---          | :---      |
+| **MPU6050** | SDA           | `GPIO 26` |
+|             | SCL           | `GPIO 27` |
+| **AS5048A** | SCK (purple)  | `GPIO 2`  |
+|             | MOSI (yellow) | `GPIO 3`  |
+|             | MISO (green)  | `GPIO 4`  |
+|             | CS (black)    | `GPIO 5`  |
+| **DRV8313** | PWM A         | `GPIO 10` |
+|             | PWM B         | `GPIO 11` |
+|             | PWM C         | `GPIO 12` |
+|             | EN            | `GPIO 13` |

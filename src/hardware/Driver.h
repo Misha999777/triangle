@@ -2,27 +2,22 @@
 // Created by Михайло Грошевий on 18/01/2025.
 //
 
-#ifndef PWM_H
-#define PWM_H
-
-#include <pico/types.h>
-
-typedef struct RP2350DriverParams {
-    uint slice[3];
-    uint chan[3];
-    uint wrap[3];
-} RP2350DriverParams;
+#pragma once
 
 class Driver {
 public:
     Driver();
-    void writeDutyCycle(float dc_a, float dc_b, float dc_c);
+    void writeDutyCycle(float dutyCycleA, float dutyCycleB, float dutyCycleC);
 
 private:
-    void setupPWM(uint pin, uint8_t index);
-    void writeDutyCycle(float val, uint slice, uint chan, uint wrap);
+    struct Phase {
+        int slice;
+        int channel;
+        int wrap;
+    };
 
-    RP2350DriverParams* params;
+    Phase setupPWM(int pin);
+    void writeDutyCycle(const Phase& phase, float dutyCycle);
+
+    Phase phases[3] = {};
 };
-
-#endif //PWM_H

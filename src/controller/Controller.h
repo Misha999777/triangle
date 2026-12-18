@@ -2,39 +2,34 @@
 // Created by Михайло Грошевий on 18/01/2025.
 //
 
-#ifndef CONTROLLER_H
-#define CONTROLLER_H
+#pragma once
 
+#include "Storage.h"
 #include "../hardware/AngleSensor.h"
-
-#define STARTING_ANGLE 93.5
-#define K1             10.0
-#define K2             0.3
-#define K3             0.1
 
 class Controller {
 public:
-  Controller();
-  float loop(float shaftVelocity, IMUData data, bool isVertical);
-  int handleCommand(const char* command);
+    Controller(Storage& storage);
+    float loop(float shaftVelocity, IMUData data, bool isVertical);
 
 private:
-  bool isRunning = false;
-  bool shouldRun(float error, bool isVertical);
-  float controller(float angle, float velocity, float shaftVelocity);
-  void adjustTargetAngle(float shaftVelocity);
+    struct StandState {
+        int standTime;
+        bool hasFallen;
+    };
 
-  float averageVelocity = 0.0;
-  int averageVelocityCounter = 0;
+    StandState updateStandState(float error, bool isVertical);
+    void calibrateTargetAngle(float error, int standTime, bool hasFallen);
+    void adjustTargetAngle(float shaftVelocity, int standTime);
+    float computeTorque(float angle, float velocity, float shaftVelocity);
 
-  int errorCounter = 0;
+    Storage& storage;
 
-  float targetAngle = STARTING_ANGLE;
-  float k1 = K1;
-  float k2 = K2;
-  float k3 = K3;
+    int uprightCounter = 0;
+    float velocitySum = 0;
+    float fallStep = 0;
+    float targetAngle = 0;
 
-  int notificationCounter = 0;
+    bool isCalibrating = false;
+    bool isCalibrationFinished = false;
 };
-
-#endif //CONTROLLER_H

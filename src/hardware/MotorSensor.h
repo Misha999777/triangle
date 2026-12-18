@@ -2,10 +2,10 @@
 // Created by Михайло Грошевий on 18/01/2025.
 //
 
-#ifndef SENSOR_H
-#define SENSOR_H
+#pragma once
 
 #include <pico/types.h>
+#include <pico/critical_section.h>
 
 class MotorSensor {
 public:
@@ -16,12 +16,12 @@ public:
 private:
     float readAngle();
 
-    uint64_t angle_prev_ts = 0;
-    uint64_t vel_angle_prev_ts = 0;
-    float angle_prev = 0;
-    float vel_angle_prev = 0;
-    int32_t full_rotations = 0;
-    int32_t vel_full_rotations = 0;
+    critical_section_t lock;
+    uint64_t previousAngleTime = 0;
+    uint64_t velocityPreviousTime = 0;
+    float previousAngle = 0;
+    float velocityPreviousAngle = 0;
+    int fullRotations = 0;
+    int velocityFullRotations = 0;
+    float velocity = 0;
 };
-
-#endif //SENSOR_H

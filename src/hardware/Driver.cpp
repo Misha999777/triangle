@@ -16,13 +16,11 @@
 #define PWM_DIVIDER   16
 
 Driver::Driver() {
-    params = new RP2350DriverParams();
+    phases[0] = setupPWM(PINS_PWM_1);
+    phases[1] = setupPWM(PINS_PWM_2);
+    phases[2] = setupPWM(PINS_PWM_3);
 
-    setupPWM(PINS_PWM_1, 0);
-    setupPWM(PINS_PWM_2, 1);
-    setupPWM(PINS_PWM_3, 2);
-
-    for (uint i = 0; i < NUM_PWM_SLICES; i++) {
+    for (int i = 0; i < NUM_PWM_SLICES; i++) {
         pwm_set_enabled(i, false);
         pwm_set_counter(i, 0);
     }
@@ -30,32 +28,30 @@ Driver::Driver() {
     pwm_set_mask_enabled(0xFF);
 }
 
-void Driver::writeDutyCycle(float dc_a, float dc_b, float dc_c) {
-    writeDutyCycle(dc_a, params->slice[0], params->chan[0], params->wrap[0] + 1);
-    writeDutyCycle(dc_b, params->slice[1], params->chan[1], params->wrap[1] + 1);
-    writeDutyCycle(dc_c, params->slice[2], params->chan[2], params->wrap[2] + 1);
+void Driver::writeDutyCycle(float dutyCycleA, float dutyCycleB, float dutyCycleC) {
+    writeDutyCycle(phases[0], dutyCycleA);
+    writeDutyCycle(phases[1], dutyCycleB);
+    writeDutyCycle(phases[2], dutyCycleC);
 }
 
-void Driver::setupPWM(uint pin, uint8_t index) {
-    uint32_t div = PWM_DIVIDER;
-    uint32_t sysclock_hz = frequency_count_khz(CLOCKS_FC0_SRC_VALUE_CLK_SYS) * 1000;
-    uint32_t wrap = sysclock_hz * 8 / div / PWM_FREQUENCY - 1;
+Driver::Phase Driver::setupPWM(int pin) {
+    int divider = PWM_DIVIDER;
+    int systemClockHz = frequency_count_khz(CLOCKS_FC0_SRC_VALUE_CLK_SYS) * 1000;
+    int wrap = systemClockHz / divider * 8 / PWM_FREQUENCY - 1;
 
     gpio_set_function(pin, GPIO_FUNC_PWM);
 
-    uint slice = pwm_gpio_to_slice_num(pin);
-    uint chan = pwm_gpio_to_channel(pin);
+    int slice = pwm_gpio_to_slice_num(pin);
+    int channel = pwm_gpio_to_channel(pin);
 
-    pwm_set_clkdiv_int_frac(slice, div>>4, div&0xF);
+    pwm_set_clkdiv_int_frac(slice, divider >> 4, divider & 0xF);
     pwm_set_phase_correct(slice, true);
     pwm_set_wrap(slice, wrap);
-    pwm_set_chan_level(slice, chan, 0);
+    pwm_set_chan_level(slice, channel, 0);
 
-    params->wrap[index] = wrap;
-    params->slice[index] = slice;
-    params->chan[index] = chan;
+    return {slice, channel, wrap};
 }
 
-void Driver::writeDutyCycle(float val, uint slice, uint chan, uint wrap) {
-    pwm_set_chan_level(slice, chan, wrap * val);
+void Driver::writeDutyCycle(const Phase& phase, float dutyCycle) {
+    pwm_set_chan_level(phase.slice, phase.channel, (phase.wrap + 1) * dutyCycle);
 }

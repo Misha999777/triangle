@@ -2,22 +2,23 @@
 // Created by Михайло Грошевий on 18/01/2025.
 //
 
-#include "pico/multicore.h"
 #include <pico/flash.h>
+#include <pico/multicore.h>
 #include <pico/stdio.h>
+#include <pico/time.h>
 
 #include "hardware/MotorSensor.h"
 #include "hardware/Motor.h"
 #include "hardware/AngleSensor.h"
 
 #include "controller/Controller.h"
-#include "bluetooth/Communication.h"
+#include "controller/Storage.h"
 
 #define LOOP_TIME 10
 
 Motor* volatile motor = nullptr;
 
-[[noreturn]] void core1_entry() {
+void core1Entry() {
     flash_safe_execute_core_init();
 
     while (true) {
@@ -27,22 +28,21 @@ Motor* volatile motor = nullptr;
     }
 }
 
-[[noreturn]] int main() {
+int main() {
     stdio_init_all();
 
-    multicore_launch_core1(core1_entry);
+    multicore_launch_core1(core1Entry);
 
-    AngleSensor* angleSensor = new AngleSensor();
-    Controller* controller = new Controller();
+    Storage* storage = new Storage();
+    AngleSensor* angleSensor = new AngleSensor(*storage);
+    Controller* controller = new Controller(*storage);
     MotorSensor* motorSensor = new MotorSensor();
-    motor = new Motor(motorSensor);
+    motor = new Motor(*motorSensor, *storage);
 
-    Communication::init();
-    Communication::setCallback([controller](const char* command) {
-        return controller->handleCommand(command);
-    });
-
+    absolute_time_t nextLoop = get_absolute_time();
     while (true) {
+        nextLoop = delayed_by_ms(nextLoop, LOOP_TIME);
+
         IMUData data = angleSensor->readData();
         float shaftVelocity = motorSensor->getVelocity();
         bool isVertical = angleSensor->isVertical();
@@ -50,6 +50,10 @@ Motor* volatile motor = nullptr;
         float torque = controller->loop(shaftVelocity, data, isVertical);
         motor->setTorque(torque);
 
-        sleep_ms(LOOP_TIME);
+        if (absolute_time_diff_us(get_absolute_time(), nextLoop) <= 0) {
+            nextLoop = get_absolute_time();
+        } else {
+            sleep_until(nextLoop);
+        }
     }
 }

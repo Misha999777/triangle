@@ -7,7 +7,7 @@
 #include <cmath>
 
 #include <hardware/gpio.h>
-#include "hardware/spi.h"
+#include <hardware/spi.h>
 #include <pico/time.h>
 
 #define PIN_CS    5
@@ -22,9 +22,11 @@
 #define SENSOR_RESOLUTION  14
 #define SENSOR_MAX_VALUE   16383.0f
 
-#define _2PI 6.28318530718f
+#define TWO_PI 6.28318530718f
 
 MotorSensor::MotorSensor() {
+    critical_section_init(&lock);
+
     spi_init(SPI_PORT, SPI_SPEED);
     spi_set_format(SPI_PORT, 8, SPI_CPOL_0, SPI_CPHA_1, SPI_MSB_FIRST);
 
@@ -38,49 +40,62 @@ MotorSensor::MotorSensor() {
 }
 
 float MotorSensor::readAngle() {
-    uint8_t tx_buf[2];
-    uint8_t rx_buf[2];
+    uint8_t txBuffer[2];
+    uint8_t rxBuffer[2];
 
-    tx_buf[0] = ANGLE_REGISTER >> 8 & 0xFF;
-    tx_buf[1] = ANGLE_REGISTER & 0xFF;
+    txBuffer[0] = ANGLE_REGISTER >> 8 & 0xFF;
+    txBuffer[1] = ANGLE_REGISTER & 0xFF;
 
     gpio_put(PIN_CS, false);
-    spi_write_blocking(SPI_PORT, tx_buf, 2);
+    spi_write_blocking(SPI_PORT, txBuffer, 2);
     gpio_put(PIN_CS, true);
 
     sleep_us(1);
 
     gpio_put(PIN_CS, false);
-    spi_read_blocking(SPI_PORT, 0, rx_buf, 2);
+    spi_read_blocking(SPI_PORT, 0, rxBuffer, 2);
     gpio_put(PIN_CS, true);
 
-    uint16_t data = rx_buf[0] << 8 | rx_buf[1];
-    uint16_t data_mask = 0xFFFF >> (16 - SENSOR_RESOLUTION);
+    int data = rxBuffer[0] << 8 | rxBuffer[1];
+    int dataMask = 0xFFFF >> (16 - SENSOR_RESOLUTION);
 
-    uint16_t masked = data & data_mask;
-    return (float) masked / SENSOR_MAX_VALUE * _2PI;
+    int masked = data & dataMask;
+    return (float) masked / SENSOR_MAX_VALUE * TWO_PI;
 }
 
 float MotorSensor::getAngle() {
-    angle_prev_ts = time_us_64();
+    uint64_t ts = time_us_64();
     float angle = readAngle();
-    float d_angle = angle - angle_prev;
-    if(std::abs(d_angle) > 0.8f * _2PI) {
-        full_rotations += d_angle > 0 ? -1 : 1;
+
+    critical_section_enter_blocking(&lock);
+    float angleDelta = angle - previousAngle;
+    if (std::abs(angleDelta) > 0.8f * TWO_PI) {
+        fullRotations += angleDelta > 0 ? -1 : 1;
     }
-    angle_prev = angle;
+    previousAngle = angle;
+    previousAngleTime = ts;
+    critical_section_exit(&lock);
 
     return angle;
 }
 
 float MotorSensor::getVelocity() {
-    float Ts = (angle_prev_ts - vel_angle_prev_ts) * 1e-6f;
+    critical_section_enter_blocking(&lock);
+    uint64_t ts = previousAngleTime;
+    float angle = previousAngle;
+    int rotations = fullRotations;
+    critical_section_exit(&lock);
 
-    float velocity = ( (full_rotations - vel_full_rotations) * _2PI + (angle_prev - vel_angle_prev) ) / Ts;
+    if (ts == velocityPreviousTime) {
+        return velocity;
+    }
 
-    vel_angle_prev = angle_prev;
-    vel_angle_prev_ts = angle_prev_ts;
-    vel_full_rotations = full_rotations;
+    float elapsedSeconds = (ts - velocityPreviousTime) * 1e-6f;
+    velocity = ((rotations - velocityFullRotations) * TWO_PI + (angle - velocityPreviousAngle)) / elapsedSeconds;
+
+    velocityPreviousAngle = angle;
+    velocityPreviousTime = ts;
+    velocityFullRotations = rotations;
 
     return velocity;
 }

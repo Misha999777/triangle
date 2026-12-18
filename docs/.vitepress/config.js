@@ -3,7 +3,7 @@ import { withMermaid } from 'vitepress-plugin-mermaid'
 
 export default withMermaid(defineConfig({
   title: 'Triangle',
-  description: 'Self-balancing reaction wheel robot project powered by the Raspberry Pi Pico 2 W',
+  description: 'Self-balancing reaction wheel robot project powered by the Raspberry Pi Pico 2',
   outDir: 'dist',
   cleanUrls: true,
   head: [['link', { rel: 'icon', href: '/icon.svg' }]],
@@ -24,9 +24,9 @@ export default withMermaid(defineConfig({
         items: [
           { text: 'Architecture', link: '/software/architecture' },
           { text: 'Building & Flashing', link: '/software/building' },
+          { text: 'Calibration', link: '/software/calibration' },
         ],
       },
-      { text: 'Tuning', link: '/tuning' },
     ],
     outline: [2, 3],
     search: { provider: 'local' },

@@ -4,7 +4,7 @@ Here is a list of the exact components required to build the Triangle robot. The
 
 | Component               | Quantity | Description               | Specific Model Used                  |
 | :---                    | :---     | :---                      | :---                                 |
-| **Microcontroller**     | 1        | RP2350 based, with BLE    | Raspberry Pi Pico 2 W                |
+| **Microcontroller**     | 1        | RP2350 based              | Raspberry Pi Pico 2                  |
 | **BLDC Motor**          | 1        | Actuator (Reaction Wheel) | **GM3506** (with integrated encoder) |
 | **Motor Driver**        | 1        | DRV8313 3-phase driver    | **SimpleFOC Mini**                   |
 | **IMU Module**          | 1        | 6-DoF angle & gyro sensor | **DFRobot Fermion** MPU6050          |

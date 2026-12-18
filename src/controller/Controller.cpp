@@ -4,121 +4,111 @@
 
 #include "Controller.h"
 
+#include <algorithm>
 #include <cmath>
-#include <cstdio>
 
-#include "../bluetooth/Communication.h"
-#include "Storage.h"
+#define K1                             10.0f
+#define K2                             0.3f
+#define K3                             0.1f
 
-#define MAXIMUM_VOLTAGE                5
+#define MAXIMUM_VOLTAGE                5.0f
 
 #define ERROR_MAXIMUM_ANGLE_DIFFERENCE 15
 #define ERROR_RELEASE_TIMEOUT          50
 
-#define ANGLE_ADJUSTMENT_TIMEOUT       1000
-#define ANGLE_ADJUSTMENT_THRESHOLD     5
-#define ANGLE_ADJUSTMENT_STEP          0.05
+#define MINIMUM_TARGET_ANGLE           80.0f
+#define MAXIMUM_TARGET_ANGLE           100.0f
 
-#define NOTIFICATION_TIMEOUT           50
+#define CALIBRATION_STAND_TIME         3000
+#define CALIBRATION_FALL_STEP          2.0f
+#define CALIBRATION_MINIMUM_FALL_STEP  0.25f
 
-#define min(a, b) ((a) < (b) ? (a) : (b))
-#define max(a, b) ((a) > (b) ? (a) : (b))
+#define ANGLE_ADJUSTMENT_PERIOD        500
+#define ANGLE_ADJUSTMENT_GAIN          0.005f
 
-Controller::Controller() {
-    float k1_flash = Storage::readAtIndex(3);
-    if (!std::isnan(k1_flash)) k1 = k1_flash;
+Controller::Controller(Storage& storage) : storage(storage) {
+    targetAngle = storage.read(Storage::Slot::TARGET_ANGLE);
 
-    float k2_flash = Storage::readAtIndex(4);
-    if (!std::isnan(k2_flash)) k2 = k2_flash;
-
-    float k3_flash = Storage::readAtIndex(5);
-    if (!std::isnan(k3_flash)) k3 = k3_flash;
-
-    float targetAngle_flash = Storage::readAtIndex(6);
-    if (!std::isnan(targetAngle_flash)) targetAngle = targetAngle_flash;
+    isCalibrating = !(targetAngle >= MINIMUM_TARGET_ANGLE && targetAngle <= MAXIMUM_TARGET_ANGLE);
+    if (isCalibrating) {
+        targetAngle = (MINIMUM_TARGET_ANGLE + MAXIMUM_TARGET_ANGLE) / 2.0f;
+    }
 }
 
 float Controller::loop(float shaftVelocity, IMUData data, bool isVertical) {
-    auto [angle, angularVelocity] = data;
-
-    if (notificationCounter++ >= NOTIFICATION_TIMEOUT) {
-        char buffer[32];
-        snprintf(buffer, sizeof(buffer), "T:%.2f C:%.2f", targetAngle, angle);
-        Communication::sendNotification(buffer);
-        notificationCounter = 0;
+    if (isCalibrating && isCalibrationFinished) {
+        storage.write(Storage::Slot::TARGET_ANGLE, targetAngle);
+        storage.save();
+        isCalibrating = false;
     }
 
+    auto [angle, angularVelocity] = data;
     float error = angle - targetAngle;
-    isRunning = shouldRun(error, isVertical);
-    if (isRunning) {
-        adjustTargetAngle(shaftVelocity);
 
-        return controller(error, angularVelocity, shaftVelocity);
+    auto [standTime, hasFallen] = updateStandState(error, isVertical);
+
+    if (isCalibrating) {
+        calibrateTargetAngle(error, standTime, hasFallen);
+    }
+
+    if (standTime > 0 && !isCalibrationFinished) {
+        adjustTargetAngle(shaftVelocity, standTime);
+        return computeTorque(error, angularVelocity, shaftVelocity);
     }
 
     return 0;
 }
 
-int Controller::handleCommand(const char* command) {
-    if (strcmp(command, "save") == 0) {
-        if (isRunning) {
-            return 0x80;
-        }
-        Storage::writeAtIndex(k1, 3);
-        Storage::writeAtIndex(k2, 4);
-        Storage::writeAtIndex(k3, 5);
-        Storage::writeAtIndex(targetAngle, 6);
-        return 0;
-    }
+Controller::StandState Controller::updateStandState(float error, bool isVertical) {
+    bool wasRunning = uprightCounter > ERROR_RELEASE_TIMEOUT;
 
-    char name[16];
-    float value;
-    if (sscanf(command, "%15[^=]=%f", name, &value) == 2) {
-        if (strcmp(name, "k1") == 0) k1 = value;
-        else if (strcmp(name, "k2") == 0) k2 = value;
-        else if (strcmp(name, "k3") == 0) k3 = value;
-        else if (strcmp(name, "angle") == 0) targetAngle = value;
-        else return 0x80;
-        return 0;
-    }
-    
-    return 0x80;
-}
-
-bool Controller::shouldRun(float error, bool isVertical) {
-    bool isErrorSmallEnough = std::abs(error) < ERROR_MAXIMUM_ANGLE_DIFFERENCE;
-    bool isFreeToRun = isVertical && isErrorSmallEnough;
-
-    if (isFreeToRun) {
-        errorCounter++;
-        errorCounter = max(0, min(errorCounter, ERROR_RELEASE_TIMEOUT));
+    if (isVertical && std::abs(error) < ERROR_MAXIMUM_ANGLE_DIFFERENCE) {
+        uprightCounter++;
     } else {
-        errorCounter = 0;
+        uprightCounter = 0;
     }
 
-    return errorCounter == ERROR_RELEASE_TIMEOUT;
+    int standTime = std::max(uprightCounter - ERROR_RELEASE_TIMEOUT, 0);
+    return {standTime, wasRunning && standTime == 0};
 }
 
-void Controller::adjustTargetAngle(float shaftVelocity) {
-    if (averageVelocityCounter != ANGLE_ADJUSTMENT_TIMEOUT) {
-        averageVelocity += shaftVelocity;
-        averageVelocityCounter++;
-        return;
+void Controller::calibrateTargetAngle(float error, int standTime, bool hasFallen) {
+    if (standTime == CALIBRATION_STAND_TIME) {
+        isCalibrationFinished = true;
     }
 
-    averageVelocity /= ANGLE_ADJUSTMENT_TIMEOUT;
-    if (averageVelocity > ANGLE_ADJUSTMENT_THRESHOLD) {
-        targetAngle -= ANGLE_ADJUSTMENT_STEP;
-    } else if (averageVelocity < -ANGLE_ADJUSTMENT_THRESHOLD) {
-        targetAngle += ANGLE_ADJUSTMENT_STEP;
-    }
+    if (hasFallen) {
+        bool shouldDecrease = error > 0;
+        bool wasDecreasing = fallStep < 0;
 
-    averageVelocity = 0.0;
-    averageVelocityCounter = 0;
+        if (fallStep == 0) {
+            fallStep = shouldDecrease ? -CALIBRATION_FALL_STEP : CALIBRATION_FALL_STEP;
+        } else if (shouldDecrease != wasDecreasing) {
+            float halvedStep = std::max(std::fabsf(fallStep) / 2, CALIBRATION_MINIMUM_FALL_STEP);
+            fallStep = std::copysign(halvedStep, -fallStep);
+        }
+
+        targetAngle = std::clamp(targetAngle + fallStep, MINIMUM_TARGET_ANGLE, MAXIMUM_TARGET_ANGLE);
+    }
 }
 
-float Controller::controller(float angle, float velocity, float shaftVelocity) {
-    float u = k1 * angle + k2 * velocity + k3 * shaftVelocity;
-    u = max(-MAXIMUM_VOLTAGE, min(u, MAXIMUM_VOLTAGE));
-    return u;
+void Controller::adjustTargetAngle(float shaftVelocity, int standTime) {
+    bool isPeriodStart = standTime % ANGLE_ADJUSTMENT_PERIOD == 1;
+    bool isPeriodEnd = standTime % ANGLE_ADJUSTMENT_PERIOD == 0;
+
+    if (isPeriodStart) {
+        velocitySum = 0;
+    }
+
+    velocitySum += shaftVelocity;
+
+    if (isPeriodEnd) {
+        float adjustment = ANGLE_ADJUSTMENT_GAIN * velocitySum / ANGLE_ADJUSTMENT_PERIOD;
+        targetAngle = std::clamp(targetAngle - adjustment, MINIMUM_TARGET_ANGLE, MAXIMUM_TARGET_ANGLE);
+    }
+}
+
+float Controller::computeTorque(float angle, float velocity, float shaftVelocity) {
+    float u = K1 * angle + K2 * velocity + K3 * shaftVelocity;
+    return std::clamp(u, -MAXIMUM_VOLTAGE, MAXIMUM_VOLTAGE);
 }
