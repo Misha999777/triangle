@@ -14,12 +14,11 @@ add_executable(triangle ${SOURCES})
 
 target_link_libraries(triangle
     pico_stdlib
-    pico_multicore
     hardware_spi
     hardware_i2c
     hardware_pwm
-    hardware_adc
 )
 
 pico_enable_stdio_usb(triangle 1)
+pico_enable_stdio_uart(triangle 0)
 pico_add_extra_outputs(triangle)

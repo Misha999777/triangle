@@ -7,26 +7,37 @@
 #include <algorithm>
 #include <cmath>
 
-#define K1                             10.0f
-#define K2                             0.3f
-#define K3                             0.1f
+#define K1                             1.0f
+#define K2                             0.03f
+#define K3                             0.01f
+#define GAIN_SCALE                     10.0f
 
 #define MAXIMUM_VOLTAGE                5.0f
 
 #define ERROR_MAXIMUM_ANGLE_DIFFERENCE 15
-#define ERROR_RELEASE_TIMEOUT          50
+#define ERROR_RELEASE_TIMEOUT_MS       500
 
 #define MINIMUM_TARGET_ANGLE           80.0f
 #define MAXIMUM_TARGET_ANGLE           100.0f
 
-#define CALIBRATION_STAND_TIME         3000
+#define CALIBRATION_STAND_TIME_MS      30000
 #define CALIBRATION_FALL_STEP          2.0f
 #define CALIBRATION_MINIMUM_FALL_STEP  0.25f
 
-#define ANGLE_ADJUSTMENT_PERIOD        500
+#define ANGLE_ADJUSTMENT_PERIOD_MS     5000
 #define ANGLE_ADJUSTMENT_GAIN          0.005f
 
-Controller::Controller(Storage& storage) : storage(storage) {
+namespace {
+    int toLoops(int millis, int loopPeriodMicros) {
+        return millis * 1000 / loopPeriodMicros;
+    }
+}
+
+Controller::Controller(Storage& storage, int loopPeriodMicros) :
+    storage(storage),
+    releaseTimeout(toLoops(ERROR_RELEASE_TIMEOUT_MS, loopPeriodMicros)),
+    calibrationStandTime(toLoops(CALIBRATION_STAND_TIME_MS, loopPeriodMicros)),
+    adjustmentPeriod(toLoops(ANGLE_ADJUSTMENT_PERIOD_MS, loopPeriodMicros)) {
     targetAngle = storage.read(Storage::Slot::TARGET_ANGLE);
 
     isCalibrating = !(targetAngle >= MINIMUM_TARGET_ANGLE && targetAngle <= MAXIMUM_TARGET_ANGLE);
@@ -60,7 +71,7 @@ float Controller::loop(float shaftVelocity, IMUData data, bool isVertical) {
 }
 
 Controller::StandState Controller::updateStandState(float error, bool isVertical) {
-    bool wasRunning = uprightCounter > ERROR_RELEASE_TIMEOUT;
+    bool wasRunning = uprightCounter > releaseTimeout;
 
     if (isVertical && std::abs(error) < ERROR_MAXIMUM_ANGLE_DIFFERENCE) {
         uprightCounter++;
@@ -68,12 +79,12 @@ Controller::StandState Controller::updateStandState(float error, bool isVertical
         uprightCounter = 0;
     }
 
-    int standTime = std::max(uprightCounter - ERROR_RELEASE_TIMEOUT, 0);
+    int standTime = std::max(uprightCounter - releaseTimeout, 0);
     return {standTime, wasRunning && standTime == 0};
 }
 
 void Controller::calibrateTargetAngle(float error, int standTime, bool hasFallen) {
-    if (standTime == CALIBRATION_STAND_TIME) {
+    if (standTime == calibrationStandTime) {
         isCalibrationFinished = true;
     }
 
@@ -93,8 +104,8 @@ void Controller::calibrateTargetAngle(float error, int standTime, bool hasFallen
 }
 
 void Controller::adjustTargetAngle(float shaftVelocity, int standTime) {
-    bool isPeriodStart = standTime % ANGLE_ADJUSTMENT_PERIOD == 1;
-    bool isPeriodEnd = standTime % ANGLE_ADJUSTMENT_PERIOD == 0;
+    bool isPeriodStart = standTime % adjustmentPeriod == 1;
+    bool isPeriodEnd = standTime % adjustmentPeriod == 0;
 
     if (isPeriodStart) {
         velocitySum = 0;
@@ -103,12 +114,12 @@ void Controller::adjustTargetAngle(float shaftVelocity, int standTime) {
     velocitySum += shaftVelocity;
 
     if (isPeriodEnd) {
-        float adjustment = ANGLE_ADJUSTMENT_GAIN * velocitySum / ANGLE_ADJUSTMENT_PERIOD;
+        float adjustment = ANGLE_ADJUSTMENT_GAIN * velocitySum / adjustmentPeriod;
         targetAngle = std::clamp(targetAngle - adjustment, MINIMUM_TARGET_ANGLE, MAXIMUM_TARGET_ANGLE);
     }
 }
 
 float Controller::computeTorque(float angle, float velocity, float shaftVelocity) {
-    float u = K1 * angle + K2 * velocity + K3 * shaftVelocity;
+    float u = GAIN_SCALE * (K1 * angle + K2 * velocity + K3 * shaftVelocity);
     return std::clamp(u, -MAXIMUM_VOLTAGE, MAXIMUM_VOLTAGE);
 }

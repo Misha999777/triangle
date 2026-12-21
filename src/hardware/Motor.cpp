@@ -24,7 +24,7 @@
 #define THREE_HALVES_PI         4.71238898038f
 #define SQRT3_HALF              0.86602540378f
 
-Motor::Motor(MotorSensor& motorSensor, Storage& storage) : motorSensor(motorSensor) {
+Motor::Motor(MotorSensor& motorSensor, Driver& driver, Storage& storage) : motorSensor(motorSensor), driver(driver) {
     gpio_init(PINS_EN);
     gpio_set_dir(PINS_EN, GPIO_OUT);
     gpio_put(PINS_EN, false);
@@ -69,7 +69,7 @@ void Motor::calibrate(Storage& storage) {
     sleep_ms(CALIBRATION_SETTLE_MS);
     zeroElectricAngle = electricalAngle();
 
-    driver->writeDutyCycle(0, 0, 0);
+    driver.writeDutyCycle(0, 0, 0);
 
     storage.write(Storage::Slot::MOTOR_ZERO_ANGLE, zeroElectricAngle);
     storage.write(Storage::Slot::MOTOR_DIRECTION, sensorDirection);
@@ -103,5 +103,5 @@ void Motor::setPhaseVoltage(float voltage, float angle) {
     b += center;
     c += center;
 
-    driver->writeDutyCycle(a / SUPPLY_VOLTAGE, b / SUPPLY_VOLTAGE, c / SUPPLY_VOLTAGE);
+    driver.writeDutyCycle(a / SUPPLY_VOLTAGE, b / SUPPLY_VOLTAGE, c / SUPPLY_VOLTAGE);
 }

@@ -2,11 +2,10 @@
 // Created by Михайло Грошевий on 18/01/2025.
 //
 
-#include <pico/flash.h>
-#include <pico/multicore.h>
 #include <pico/stdio.h>
 #include <pico/time.h>
 
+#include "hardware/Driver.h"
 #include "hardware/MotorSensor.h"
 #include "hardware/Motor.h"
 #include "hardware/AngleSensor.h"
@@ -14,34 +13,25 @@
 #include "controller/Controller.h"
 #include "controller/Storage.h"
 
-#define LOOP_TIME 10
-
-Motor* volatile motor = nullptr;
-
-void core1Entry() {
-    flash_safe_execute_core_init();
-
-    while (true) {
-        if (motor != nullptr) {
-            motor->loop();
-        }
-    }
-}
+#define LOOP_PERIOD_US 2000
 
 int main() {
     stdio_init_all();
 
-    multicore_launch_core1(core1Entry);
-
     Storage* storage = new Storage();
     AngleSensor* angleSensor = new AngleSensor(*storage);
-    Controller* controller = new Controller(*storage);
+    Controller* controller = new Controller(*storage, LOOP_PERIOD_US);
     MotorSensor* motorSensor = new MotorSensor();
-    motor = new Motor(*motorSensor, *storage);
+    Driver* driver = new Driver();
+    static Motor* motor = new Motor(*motorSensor, *driver, *storage);
+
+    driver->enableCycleInterrupt<[] {
+        motor->loop();
+    }>();
 
     absolute_time_t nextLoop = get_absolute_time();
     while (true) {
-        nextLoop = delayed_by_ms(nextLoop, LOOP_TIME);
+        nextLoop = delayed_by_us(nextLoop, LOOP_PERIOD_US);
 
         IMUData data = angleSensor->readData();
         float shaftVelocity = motorSensor->getVelocity();

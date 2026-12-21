@@ -10,7 +10,7 @@
 
 class Motor {
 public:
-    Motor(MotorSensor& motorSensor, Storage& storage);
+    Motor(MotorSensor& motorSensor, Driver& driver, Storage& storage);
     void loop();
     void setTorque(float newTorque);
 
@@ -20,9 +20,9 @@ private:
     void setPhaseVoltage(float voltage, float angle);
 
     MotorSensor& motorSensor;
-    Driver* driver = new Driver();
+    Driver& driver;
 
     float zeroElectricAngle = 0;
     int sensorDirection = 1;
-    float torque = 0;
+    volatile float torque = 0;
 };

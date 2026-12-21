@@ -27,7 +27,8 @@ private:
     int accelZ = 0;
     float gyroZ = 0;
 
-    int previousTime = 0;
+    float filteredAccelZ = 0;
+    uint64_t previousTime = 0;
     IMUData data = {};
 
     bool readFrom(int address, uint8_t *buffer, int length);

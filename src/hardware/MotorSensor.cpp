@@ -16,7 +16,7 @@
 #define PIN_SCK   2
 
 #define SPI_PORT  spi0
-#define SPI_SPEED 1000000
+#define SPI_SPEED 5000000
 
 #define ANGLE_REGISTER     0x3FFF
 #define SENSOR_RESOLUTION  14

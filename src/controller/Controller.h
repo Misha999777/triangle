@@ -9,7 +9,7 @@
 
 class Controller {
 public:
-    Controller(Storage& storage);
+    Controller(Storage& storage, int loopPeriodMicros);
     float loop(float shaftVelocity, IMUData data, bool isVertical);
 
 private:
@@ -24,6 +24,10 @@ private:
     float computeTorque(float angle, float velocity, float shaftVelocity);
 
     Storage& storage;
+
+    const int releaseTimeout;
+    const int calibrationStandTime;
+    const int adjustmentPeriod;
 
     int uprightCounter = 0;
     float velocitySum = 0;

@@ -34,6 +34,18 @@ void Driver::writeDutyCycle(float dutyCycleA, float dutyCycleB, float dutyCycleC
     writeDutyCycle(phases[2], dutyCycleC);
 }
 
+void Driver::enableCycleInterrupt(irq_handler_t handler) {
+    int slice = phases[0].slice;
+
+    irq_set_exclusive_handler(PWM_DEFAULT_IRQ_NUM(), handler);
+    irq_set_priority(PWM_DEFAULT_IRQ_NUM(), PICO_HIGHEST_IRQ_PRIORITY);
+
+    pwm_clear_irq(slice);
+    pwm_set_irq_enabled(slice, true);
+
+    irq_set_enabled(PWM_DEFAULT_IRQ_NUM(), true);
+}
+
 Driver::Phase Driver::setupPWM(int pin) {
     int divider = PWM_DIVIDER;
     int systemClockHz = frequency_count_khz(CLOCKS_FC0_SRC_VALUE_CLK_SYS) * 1000;
